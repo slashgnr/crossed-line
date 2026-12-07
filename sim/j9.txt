@@ -1,5 +1,0 @@
-say: hello who is this
-say: what do you mean
-interrupt
-say: wait what?
-say: what's going on

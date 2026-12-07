@@ -1,2 +1,0 @@
-say: hi, what can I do to help
-say: count me in

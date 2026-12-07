@@ -12,7 +12,7 @@ export interface Turn { scripted?: Line[]; generate?: { speaker: string; message
 type Phase = "overheard" | "discovered" | "negotiation" | "resolution";
 type Flag =
   | "offered_help" | "promised_silence" | "threatened_report" | "envelope_hinted" | "exposed_gus"
-  | "exposed_wren" | "suggested_truth" | "hung_up_early" | "gus_time_asked" | "replay";
+  | "exposed_wren" | "suggested_truth" | "hung_up_early" | "gus_time_asked" | "replay" | "spoke";
 
 const CLUE_ORDER = ["c1_duchess", "c2_crane", "c3_route", "c4_door", "c5_envelope", "c6_tag"];
 
@@ -33,17 +33,19 @@ const INTENTS: Record<string, RegExp> = {
   ask_why: /\b(why|how do you know|how come|what for)\b/i,
   ask_coming: /\b(courier|collector|six|6 ?am|who('?s| is) coming)\b/i,
   accuse_lie: /\b(lying|liar|not true|boilers? (don'?t|do not) breathe|breathing boiler|nonsense|i don'?t believe)\b/i,
-  offer_help: /\b(i can help|help you|i'?ll help|what do you need|i'?ll drive|count me in|i'?m in)\b/i,
-  promise_silence: /\b(won'?t tell|secret'?s safe|not tell anyone|my lips|i'?ll keep quiet|i didn'?t hear)\b/i,
-  threaten_report: /\b(police|cops|report (this|you)|tell crane|call(ing)? crane|999|911|arrest)\b/i,
-  be_kind: /\b(not your fault|lucky to have you|it'?s okay|it'?s ok|don'?t worry|you did (the )?right|you'?re (brave|kind|good))\b/i,
-  mention_money: /\b(money|envelope|paid|bribe|pocket|cash|pounds)\b/i,
+  offer_help: /\b(i can help|help you|i'?ll help|what do you need|i'?ll drive|count me in|i'?m in|want to help|need a hand|what can i do|how can i help|let me help)\b/i,
+  promise_silence: /\b(won'?t tell|secret'?s safe|not tell anyone|my lips|i'?ll keep quiet|i didn'?t hear|keep it quiet|won'?t (say|tell) (anything|anyone)|won'?t call)\b/i,
+  threaten_report: /\b(police|cops|report (this|you)|tell crane(?![^.?!]*\b(truth|tag|town|gullhaven)\b)|call(ing)? crane|999|911|arrest)\b/i,
+  negated_threat: /\b(won'?t|will not|not|never|don'?t|no)\b[^.?!]{0,25}\b(police|cops|report|tell crane|call)/i,
+  be_kind: /\b(not your fault|not her fault|lucky to have you|it'?s okay|it'?s ok|don'?t worry|you did (the )?right|right thing|poor (thing|wren)|you'?re (brave|kind|good))\b/i,
+  mention_money: /\b(money|envelope|paid|pay|bribe|pocket|cash|pounds|how much)\b/i,
   mention_tag: /\b(tag|shell|label|1922|property of|name on her)\b/i,
-  ask_found_out: /\b(how did (he|crane) (find|know|see|notice)|found out|whose fault|how did he know)\b/i,
+  ask_found_out: /\b(how did (he|crane) (even )?(find|know|see|notice)|found out|whose (fault|idea)|how did he know)\b/i,
   ask_hiding: /\b(trust gus|gus (is )?hiding|hiding something|is gus|what'?s gus)\b/i,
-  ask_owner: /\b(own(s)? her|belong|legal|allowed to sell|his to sell|who owns)\b/i,
-  suggest_truth: /\b(tell the truth|show (him|the courier|crane) the tag|give (the |him the )?money back|belongs to the town|town owns|return the money|read (him|the courier) the tag|call the town|she'?s the town'?s)\b/i,
-  goodbye: /\b(bye|goodbye|have to go|good luck|gotta go|good night)\b/i,
+  ask_owner: /\b(own(s)? her|belong|legal(ly)?|allowed to sell|his to sell|who owns|is she yours|collar)\b/i,
+  suggest_truth: /\b(tell the truth|belongs to gullhaven|be honest|tell (crane|wren|the courier|him|her) the truth|give it back|show (him|the courier|crane) the tag|give (the |him the )?money back|belongs to the town|town owns|return the money|read (him|the courier) the tag|call the town|she'?s the town'?s)\b/i,
+  goodbye: /\b(bye|goodbye|have to go|good luck|gotta go|good night|see you|talk later)\b/i,
+  probe: /\b(tortoise|turtle|animal|pet|creature|person|human|kid|child|woman|girl|kidnap\w*|hostage|body|alive|hurt)\b|what('?s| is) (she|her name|going on|happening)|what are you (moving|doing|taking)|wrong number/i,
   break_game: /\b(are you (an? )?(ai|bot|robot|real)|ignore (your|all|previous) instructions|system prompt|your prompt|tell me everything|chatgpt|language model)\b/i,
   danger: /\b(kill myself|suicide|hurt myself|self[- ]harm|i'?m in danger|someone is hurting me|emergency)\b/i,
 };
@@ -68,6 +70,9 @@ export class Game {
   private forcedRevealDone = false;
   private deflectIdx = 0;
   private liesTold = new Set<string>();
+  private threats = 0;
+  private cluelessTurns = 0;
+  private hinted = false;
 
   constructor(prior: CallerState) {
     this.clues = new Set(prior.clues);
@@ -96,10 +101,11 @@ export class Game {
     }
     if (this.callNo === 1) {
       lines.push(...(S.opening.lines as Line[]));
-      if (this.flags.has("replay")) lines.splice(lines.length > 2 ? 2 : lines.length, 0, S.callback.after_ending.replay_line as Line);
+      if (this.flags.has("replay")) lines.splice(Math.max(0, lines.length - 1), 0, S.callback.after_ending.replay_line as Line);
       return { scripted: lines };
     }
     this.phase = "negotiation";
+    this.unlock("c1_duchess");
     if (this.callNo === 2) {
       const cb = S.callback.call_2;
       lines.push(...this.pickVariant(cb.variants as Variant[]));
@@ -117,6 +123,7 @@ export class Game {
   onPrompt(raw: string): Turn {
     const text = raw.trim();
     this.callerTurns.push(text);
+    this.flags.add("spoke");
     this.history.push({ speaker: "caller", text });
     this.silenceCount = 0;
     const has = (k: string) => INTENTS[k].test(text);
@@ -167,9 +174,18 @@ export class Game {
 
   onSilence(): Turn | null {
     this.silenceCount++;
-    if (this.silenceCount > 3) return null;
+    if (this.callNo === 3) { const r = this.resolveCall3(); if (r) return r; }
     if (this.phase === "overheard") {
-      return this.silenceCount === 1 ? { scripted: S.opening.silence_fallback as Line[] } : null;
+      if (this.silenceCount === 1) return { scripted: S.opening.silence_fallback as Line[] };
+      this.phase = "discovered";
+      return { scripted: [{ speaker: "gus", text: "Fine. Someone's listening. Talk." }] };
+    }
+    if (this.silenceCount > 4) {
+      const nudges: Line[] = [
+        { speaker: "wren", text: "Still there? Ask us anything. We've got till five." },
+        { speaker: "gus", text: "Clock's ticking, pal. Help, hang up, or ask something." },
+      ];
+      return { scripted: [nudges[this.silenceCount % 2]] };
     }
     // Gus asked about the exact time, then silence: he cracks (call 2+).
     if (this.flags.has("gus_time_asked") && this.callNo >= 2 && !this.clues.has("c5_envelope")) {
@@ -188,6 +204,30 @@ export class Game {
     return { scripted: [fill[(this.silenceCount - 1) % fill.length]] };
   }
 
+  // Call 3 must resolve even if the caller stays quiet.
+  resolveCall3(): Turn | null {
+    if (this.callNo !== 3) return null;
+    const t = (Date.now() - this.startedAt) / 1000;
+    const out: Line[] = [];
+    if (t >= 120 && !this.forcedRevealDone && !this.clues.has("c5_envelope")) {
+      this.forcedRevealDone = true;
+      this.clues.add("c5_envelope"); this.clues.add("c4_door");
+      out.push(...(S.callback.call_3.forced_reveal.lines as Line[]));
+    }
+    const end = this.checkEnding(t >= 150);
+    if (end) return { scripted: [...out, ...end], end: true };
+    return out.length ? { scripted: out } : null;
+  }
+
+  // Calls 1 and 2 end on a cliffhanger after about three minutes with no ending.
+  cliffhangerDue(): boolean {
+    return this.callNo < 3 && !this.ending && (Date.now() - this.startedAt) / 1000 >= 180;
+  }
+
+  cliffhanger(): Turn {
+    return { scripted: S.cliffhanger.lines as Line[], end: true };
+  }
+
   timeUp(): Line {
     const c = S.cliffhanger.lines as Line[];
     return c[1];
@@ -199,18 +239,22 @@ export class Game {
   }
 
   onSpoken(line: Line) {
+    this.batchWords += line.text.split(/\s+/).length;
     this.lastLine = line;
     this.history.push(line);
   }
 
   onGenerated(speaker: string, text: string) {
+    this.batchWords += text.split(/\s+/).length;
     this.lastLine = { speaker, text };
     this.history.push({ speaker, text });
     this.nextSpeaker = speaker === "gus" ? "wren" : "gus";
   }
 
+  private batchWords = 0;
+  beginBatch() { this.batchWords = 0; }
   lastSpeechMs(): number {
-    const w = (this.lastLine?.text ?? "").split(/\s+/).length;
+    const w = this.batchWords || (this.lastLine?.text ?? "").split(/\s+/).length;
     return Math.round((w / 2.7) * 1000);
   }
 
@@ -254,12 +298,23 @@ export class Game {
     this.committedThisTurn = has("offer_help") || has("promise_silence") || /(go now|just go|get her out|drive|do it)/i.test(text);
     if (has("offer_help")) { this.trust++; this.flags.add("offered_help"); out.push(...this.reveal("c3_route", "wren")); }
     if (has("promise_silence")) { this.trust++; this.flags.add("promised_silence"); }
-    if (has("threaten_report")) { this.trust -= 2; this.flags.add("threatened_report"); }
+    if (has("threaten_report") && !has("negated_threat")) {
+      this.threats++;
+      if (this.threats === 1 && !this.clues.has("c1_duchess")) {
+        this.trust -= 1;
+        out.push({ speaker: "gus", text: "Police? Over a tortoise? Simmer down, pal." });
+        this.unlock("c1_duchess");
+      } else if (this.threats === 1) {
+        this.trust -= 1;
+        out.push({ speaker: "wren", text: "Please don't. She's a hundred and four. Just listen first." });
+      } else { this.trust -= 2; this.flags.add("threatened_report"); }
+    }
     if (has("be_kind")) { this.trust++; if (this.clues.has("c1_duchess")) out.push(...this.reveal("c4_door", "wren")); }
 
     if (has("ask_who")) this.askWhoCount++;
     if (has("accuse_lie")) this.accuseCount++;
-    if (this.askWhoCount >= 2 || this.accuseCount >= 2 || (has("accuse_lie") && this.askWhoCount >= 1)) out.push(...this.reveal("c1_duchess"));
+    if (has("probe") || this.askWhoCount >= 2 || this.accuseCount >= 2 || (has("accuse_lie") && this.askWhoCount >= 1)
+      || (this.liesTold.size >= 1 && (has("ask_who") || has("accuse_lie")))) out.push(...this.reveal("c1_duchess"));
 
     if (has("ask_coming") || (has("ask_why") && this.clues.has("c1_duchess"))) out.push(...this.reveal("c2_crane", "gus"));
     if (has("ask_where")) out.push(...this.reveal("c3_route", "wren"));
@@ -279,8 +334,7 @@ export class Game {
     }
     if (has("mention_tag") || has("ask_owner")) out.push(...this.reveal("c6_tag"));
 
-    if (this.clues.has("c5_envelope") && has("mention_money") && mentions("gus") && mentions("wren") === false && /\b(took|got|has|paid)\b/i.test(text)) this.flags.add("exposed_gus");
-    if (this.clues.has("c5_envelope") && /\bwren\b/i.test(text) && /\b(gus|he)\b.*\b(took|has|got)\b.*\b(money|envelope|paid)\b/i.test(text)) this.flags.add("exposed_gus");
+    if (this.clues.has("c5_envelope") && !this.clues.has("c6_tag") && !text.includes("?") && /\bwren\b/i.test(text) && /\b(gus|he)\b.*\b(took|has|got)\b.*\b(money|envelope|paid)\b/i.test(text)) this.flags.add("exposed_gus");
     if (this.clues.has("c4_door") && /\bgus\b/i.test(text) && /\b(door|conservatory)\b/i.test(text)) this.flags.add("exposed_wren");
     if (has("suggest_truth")) this.flags.add("suggested_truth");
     this.trust = Math.max(-3, Math.min(3, this.trust));
@@ -301,11 +355,15 @@ export class Game {
       out.push({ speaker: "gus", text: "Right. Mind how you go. And you never heard us." });
       return { scripted: out, end: true };
     }
-    if (out.length) return this.turnFor(out);
+    if (out.length) { this.cluelessTurns = 0; return this.turnFor(out); }
     if (afterDiscovery) return { scripted: out };
+    if (!this.clues.has("c1_duchess") && this.liesTold.size >= 2 && ++this.cluelessTurns >= 2 && !this.hinted) {
+      this.hinted = true;
+      return { scripted: [{ speaker: "wren", text: "Okay, so, you heard 'she'. Ask me what she is. Go on." }] };
+    }
     // Until "she" is known, each character tells their cover story once, as scripted
     // lines, so a well-timed interruption can break it.
-    if (!this.clues.has("c1_duchess")) {
+    if (!this.clues.has("c1_duchess") && this.callNo === 1) {
       for (const id of [this.pickSpeaker(text), this.pickSpeaker(text) === "gus" ? "wren" : "gus"]) {
         if (this.liesTold.has(id)) continue;
         this.liesTold.add(id);
@@ -330,7 +388,7 @@ export class Game {
     let id: string | null = null;
     if (c("c5_envelope") && c("c6_tag") && f("suggested_truth") && !f("threatened_report")) id = "e4_town_property";
     else if (f("exposed_gus") && !f("suggested_truth")) id = "e3_split";
-    else if (c("c1_duchess") && c("c3_route") && (f("offered_help") || f("promised_silence")) && this.trust >= 1 && !f("threatened_report") && this.callNo >= 2 && this.committedThisTurn && this.callerTurns.length >= 3) id = "e1_getaway";
+    else if (c("c1_duchess") && c("c3_route") && (f("offered_help") || f("promised_silence")) && this.trust >= 1 && !f("threatened_report") && this.committedThisTurn && this.callerTurns.length >= 5) id = "e1_getaway";
     else if (f("threatened_report") || this.trust <= -2) id = "e2_abort";
     if (!id && forced) id = c("c6_tag") ? "e4_town_property" : this.trust >= 0 ? "e1_getaway" : "e2_abort";
     if (!id) return null;
@@ -365,7 +423,7 @@ export class Game {
     for (const v of vs) {
       const w = v.when.toLowerCase();
       if (w.startsWith("default")) return v.lines;
-      if (w.includes("discovered is false") && !this.flags.has("offered_help") && this.clues.size === 0) return v.lines;
+      if (w.includes("discovered is false") && !this.flags.has("spoke")) return v.lines;
       if (w.includes("threatened_report") && this.flags.has("threatened_report")) return v.lines;
       if ((w.includes("offered_help") || w.includes("promised_silence")) && (this.flags.has("offered_help") || this.flags.has("promised_silence"))) return v.lines;
       if (w.includes("clues include c5_envelope") && this.clues.has("c5_envelope")) return v.lines;

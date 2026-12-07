@@ -1,4 +1,0 @@
-say: hi again
-say: what should I do
-say: I think you should let her go to the sanctuary
-say: ok I'll help, I'll drive

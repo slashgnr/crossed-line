@@ -2,3 +2,4 @@ node_modules/
 .wrangler/
 .dev.vars
 sim/state.json
+sim/j*

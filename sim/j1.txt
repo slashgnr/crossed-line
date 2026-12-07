@@ -1,8 +1,0 @@
-say: hello?
-say: hello? is anyone there?
-say: hello?
-say: hello, can you hear me?
-say: what is this?
-say: what's going on?
-say: sorry, who am I talking to?
-say: ok I'm confused

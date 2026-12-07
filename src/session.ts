@@ -37,6 +37,8 @@ export class CallSession {
   async alarm() {
     // Hard per-call limit.
     if (!this.ended && this.game) {
+      const r = this.game.resolveCall3();
+      if (r) { this.gen++; await this.play(r); if (this.ended) return; }
       await this.speak(this.game.timeUp(), this.gen);
       this.send({ type: "end", handoffData: JSON.stringify({ reason: "time" }) });
       await this.finish("time");
@@ -73,7 +75,13 @@ export class CallSession {
     if (!this.game || this.ended) return;
     this.clearSilence();
     this.gen++;
-    await this.play(this.game.onPrompt(text));
+    const turn = this.game.onPrompt(text);
+    if (!turn.end && this.game.cliffhangerDue()) {
+      await this.play({ scripted: turn.scripted, generate: turn.generate });
+      await this.play(this.game.cliffhanger());
+      return;
+    }
+    await this.play(turn);
   }
 
   private onInterrupt(heard: string) {
@@ -84,6 +92,7 @@ export class CallSession {
   private async play(turn: Turn) {
     const g = this.gen;
     this.busy = true;
+    this.game?.beginBatch();
     try {
       for (const line of turn.scripted ?? []) {
         if (g !== this.gen) return;

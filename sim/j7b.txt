@@ -1,7 +1,0 @@
-say: yeah it's me, what's the deal with this tortoise
-say: is it a tortoise?
-say: what are you moving
-say: how much is the money
-say: why is Gus so sure about six
-silence
-hangup

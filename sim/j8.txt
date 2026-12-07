@@ -1,7 +1,0 @@
-say: who's there? what's going on
-say: who is she?
-say: you're lying, who is she really
-say: can you trust Gus? is he hiding something?
-say: Gus, what's in your pocket? the money
-say: who owns her, is she even his to sell?
-say: just tell the truth, show the courier the tag and give the money back

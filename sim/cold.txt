@@ -1,0 +1,6 @@
+say: hello?
+say: hello? what's going on
+say: is that an animal?
+say: where's the van going
+say: sounds like you need a hand
+say: i won't call the police, promise
