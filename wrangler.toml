@@ -1,0 +1,29 @@
+name = "crossed-line"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "CALL"
+class_name = "CallSession"
+
+[[durable_objects.bindings]]
+name = "CALLER"
+class_name = "CallerMemory"
+
+[[durable_objects.bindings]]
+name = "BUDGET"
+class_name = "Budget"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CallSession", "CallerMemory", "Budget"]
+
+[vars]
+MAX_CALL_SECONDS = "360"
+DAILY_MINUTES = "60"
+LLM_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+LLM_FALLBACK_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"

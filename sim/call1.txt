@@ -1,0 +1,9 @@
+interrupt@6
+say: hello? who is this?
+say: what are you two doing?
+interrupt
+say: a boiler that breathes? you're lying
+say: where are you taking her?
+say: I can help, I won't tell anyone
+silence
+hangup
