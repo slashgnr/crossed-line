@@ -139,23 +139,34 @@ export class CallSession {
     await this.setVoice(speaker);
     let buf = "";
     let out = "";
-    const flush = (final: boolean) => {
+    let blocked = false;
+    // Returns false when the clause was blocked: the line is closed off in character
+    // instead of leaving the caller with half a sentence.
+    const flush = (final: boolean): boolean => {
+      const had = buf.trim().length > 0;
       const clean = this.game!.filter(speaker, buf);
+      buf = "";
       if (clean) {
         this.send({ type: "text", token: clean, last: final });
         out += clean;
-      } else if (final) {
-        this.send({ type: "text", token: "", last: true });
+        return true;
       }
-      buf = "";
+      if (had && out) {
+        this.send({ type: "text", token: "Never mind.", last: true });
+        out += "Never mind.";
+        blocked = true;
+        return false;
+      }
+      if (final && out) this.send({ type: "text", token: "", last: true });
+      return !had;
     };
     for await (const piece of streamChat(this.env, messages)) {
       if (g !== this.gen) return out;
       buf += piece;
-      if (/[.!?,;:]\s*$/.test(buf) && buf.length > 12) flush(false);
+      if (/[.!?,;:]\s*$/.test(buf) && buf.length > 12 && !flush(false)) break;
     }
     if (g !== this.gen) return out;
-    flush(true);
+    if (!blocked) flush(true);
     if (!out) throw new Error("empty");
     return out;
   }
