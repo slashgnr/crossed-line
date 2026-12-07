@@ -1,0 +1,7 @@
+say: hey, sounds like you need a hand
+say: sure, what can I do
+say: who is she though?
+say: is she a person?
+say: ok so what do you want me to do
+say: alright, go now, get her out, I'll keep it quiet
+say: good luck

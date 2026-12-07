@@ -3,7 +3,7 @@ import type { Env } from "./index.ts";
 
 export interface Msg { role: "system" | "user" | "assistant"; content: string }
 
-export async function* streamChat(env: Env, messages: Msg[], maxTokens = 120, timeoutMs = 2500): AsyncGenerator<string> {
+export async function* streamChat(env: Env, messages: Msg[], maxTokens = 80, timeoutMs = 1200): AsyncGenerator<string> {
   for (const model of [env.LLM_MODEL, env.LLM_FALLBACK_MODEL]) {
     try {
       const stream = (await withTimeout(

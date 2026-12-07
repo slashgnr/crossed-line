@@ -9,6 +9,7 @@ import { CallSession } from "./session.ts";
 import { CallerMemory } from "./memory.ts";
 import { Budget } from "./budget.ts";
 import { VOICES } from "./voices.ts";
+import { streamChat } from "./llm.ts";
 
 export { CallSession, CallerMemory, Budget };
 
@@ -32,6 +33,7 @@ export default {
     if (url.pathname === "/voice-done" && req.method === "POST") return twiml("<Hangup/>");
     if (url.pathname === "/ws") return websocket(req, env, url);
     if (url.pathname === "/health") return new Response("ok");
+    if (url.pathname === "/test-llm" && req.method === "POST" && req.headers.get("x-test") === env.WS_SECRET) return testLlm(req, env);
     return new Response("Crossed Line. Call the number to listen in.", { status: 200 });
   },
 };
@@ -95,4 +97,15 @@ export async function sign(secret: string, msg: string): Promise<string> {
 export async function hashCaller(from: string): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`crossed-line:${from}`));
   return [...new Uint8Array(d)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Operator-only latency probe: runs one model turn and reports time to first token.
+async function testLlm(req: Request, env: Env): Promise<Response> {
+  const { messages, model } = await req.json<{ messages: import("./llm.ts").Msg[]; model?: string }>();
+  const e = model ? { ...env, LLM_MODEL: model } : env;
+  const t0 = Date.now();
+  let first = 0;
+  let text = "";
+  for await (const p of streamChat(e as Env, messages)) { if (!first) first = Date.now() - t0; text += p; }
+  return Response.json({ ttft_ms: first, total_ms: Date.now() - t0, text });
 }

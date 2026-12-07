@@ -1,0 +1,13 @@
+{
+ "calls": 3,
+ "clues": [
+  "c3_route"
+ ],
+ "endings": [],
+ "flags": {
+  "trust": 2,
+  "offered_help": true
+ },
+ "lastSummary": "call 3, 1 clues",
+ "lastCallAt": 1796643276901
+}

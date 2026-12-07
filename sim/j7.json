@@ -1,0 +1,20 @@
+{
+ "calls": 0,
+ "clues": [
+  "c5_envelope",
+  "c2_crane",
+  "c1_duchess",
+  "c3_route"
+ ],
+ "endings": [
+  "e1_getaway"
+ ],
+ "flags": {
+  "trust": 1,
+  "gus_time_asked": true,
+  "offered_help": true,
+  "last_ending": "e1_getaway"
+ },
+ "lastSummary": "e1_getaway",
+ "lastCallAt": 1796643276632
+}

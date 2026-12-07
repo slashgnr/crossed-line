@@ -1,0 +1,4 @@
+say: hi
+say: is Gus hiding something
+say: Gus, what's the envelope
+say: so Gus got paid by Crane?

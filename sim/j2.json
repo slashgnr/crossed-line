@@ -1,0 +1,14 @@
+{
+ "calls": 1,
+ "clues": [
+  "c1_duchess",
+  "c3_route"
+ ],
+ "endings": [],
+ "flags": {
+  "trust": 0,
+  "envelope_hinted": true
+ },
+ "lastSummary": "call 1, 2 clues",
+ "lastCallAt": 1796643243369
+}

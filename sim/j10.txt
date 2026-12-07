@@ -1,0 +1,7 @@
+say: hello?
+say: what's she?
+say: that sounds like nonsense
+say: did someone pay you?
+say: is Gus hiding something
+say: did Crane give you money Gus
+say: Wren, Gus took the money from Crane
