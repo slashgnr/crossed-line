@@ -61,7 +61,7 @@ async function voice(req: Request, env: Env, url: URL): Promise<Response> {
       `<ConversationRelay url="${xml(wss)}" ttsProvider="ElevenLabs" voice="${first}" ` +
       `interruptible="any" welcomeGreetingInterruptible="any" preemptible="true" ` +
       `ignoreBackchannel="true" dtmfDetection="true" reportInputDuringAgentSpeech="none" ` +
-      `hints="Vera,Dez,crossed line" />` +
+      `hints="Gus,Wren,Duchess,Crane,Marigold,Saltmarsh,Pellow Point,tortoise,courier,crossed line" />` +
       `</Connect>`,
   );
 }
