@@ -163,8 +163,8 @@ export class Game {
     const isLie = (S.characters as Character[]).some((c) => c.the_lie.lie_lines.some((x) => x.text === l.text));
     if (isLie && !this.clues.has("c1_duchess")) {
       const c = (S.characters as Character[]).find((c) => c.id === l.speaker)!;
-      this.pendingSlip = c.the_lie.if_interrupted_mid_lie.slice(0, 2);
-      this.unlock("c1_duchess");
+      // The fumble, then the other character blurts the truth: the caller must hear the payoff.
+      this.pendingSlip = [...c.the_lie.if_interrupted_mid_lie, ...this.reveal("c1_duchess", "wren")];
     }
     // Record what the caller actually heard so the model knows it was cut off.
     if (this.history.length && this.history[this.history.length - 1].text === l.text) {
