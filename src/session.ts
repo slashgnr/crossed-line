@@ -7,6 +7,7 @@ import { Game, type Turn, type Line } from "./engine.ts";
 import { EMPTY, type CallerState } from "./memory.ts";
 import { streamChat } from "./llm.ts";
 import { voiceFor } from "./cast.ts";
+import { BROWSER_CALLER } from "./ops.ts";
 
 const SILENCE_MS = 4500;
 const FALLBACK: Line = { speaker: "operator", text: "The line crackles. Say that again?" };
@@ -85,6 +86,7 @@ export class CallSession {
     // Demo callers: the operator's phone (by hash) and the scripted test caller.
     const demoHashes = (this.env.DEMO_CALLER_HASH ?? "").split(",").filter(Boolean);
     if (this.env.DEMO_NUMBER) demoHashes.push(await hashCaller(this.env.DEMO_NUMBER));
+    demoHashes.push(await hashCaller(`client:${BROWSER_CALLER}`)); // the browser test caller
     this.demo = demoHashes.includes(this.callerKey);
     if (this.demo) this.state.waitUntil(this.startRecording());
     const mem = this.env.CALLER.get(this.env.CALLER.idFromName(this.callerKey));
