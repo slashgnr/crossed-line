@@ -69,8 +69,8 @@ async function voice(req: Request, env: Env, url: URL): Promise<Response> {
   return twiml(
     `<Connect action="https://${url.host}/voice-done">` +
       `<ConversationRelay url="${xml(wss)}" ttsProvider="ElevenLabs" voice="${first}" ` +
-      `interruptible="any" welcomeGreetingInterruptible="any" preemptible="true" ` +
-      `ignoreBackchannel="true" dtmfDetection="true" reportInputDuringAgentSpeech="none" ` +
+      `interruptible="any" welcomeGreetingInterruptible="any" preemptible="false" ` +
+      `ignoreBackchannel="true" dtmfDetection="true" reportInputDuringAgentSpeech="none" partialPrompts="true" ` +
       `hints="Gus,Wren,Duchess,Crane,Marigold,Saltmarsh,Pellow Point,tortoise,courier,crossed line" />` +
       `</Connect>`,
   );

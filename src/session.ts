@@ -45,9 +45,23 @@ export class CallSession {
       const r = this.game.resolveCall3();
       if (r) { this.gen++; await this.play(r); if (this.ended) return; }
       await this.speak(this.game.timeUp(), this.gen);
-      this.send({ type: "end", handoffData: JSON.stringify({ reason: "time" }) });
+      await this.endAfterSpeech("time");
       await this.finish("time");
     }
+  }
+
+  // When the queued speech should have finished playing (estimate: ~14 characters a second
+  // plus a short gap per line). Twilio gives no playback-done signal for text, and an
+  // "end" message cuts off whatever is still queued.
+  private speechUntil = 0;
+  private queueSpeech(text: string) {
+    if (!text) return;
+    this.speechUntil = Math.max(Date.now(), this.speechUntil) + (text.length / 14) * 1000 + 350;
+  }
+  private async endAfterSpeech(reason: string) {
+    const wait = Math.min(30_000, Math.max(0, this.speechUntil - Date.now()) + 800);
+    await new Promise((r) => setTimeout(r, wait));
+    this.send({ type: "end", handoffData: JSON.stringify({ reason }) });
   }
 
   private send(m: unknown) {
@@ -59,6 +73,7 @@ export class CallSession {
     switch (m.type) {
       case "setup": return this.onSetup(m);
       case "prompt": if (m.last !== false) return this.onPrompt(String(m.voicePrompt ?? ""));
+        this.clearSilence(); // the caller is mid-sentence: not a silence
         return;
       case "interrupt": return this.onInterrupt(String(m.utteranceUntilInterrupt ?? ""));
       case "dtmf": return this.onPrompt(`[pressed ${m.digit}]`);
@@ -126,6 +141,7 @@ export class CallSession {
 
   private onInterrupt(heard: string) {
     this.gen++; // stop whatever is streaming
+    this.speechUntil = 0; // the caller cut in, so the queue was dropped
     this.log("interrupted", { heard });
     this.game?.onInterrupt(heard);
     this.trace();
@@ -151,7 +167,7 @@ export class CallSession {
       }
       this.trace();
       if (turn.end && g === this.gen) {
-        this.send({ type: "end", handoffData: JSON.stringify({ reason: "ending" }) });
+        await this.endAfterSpeech("ending");
         await this.finish("ending");
         return;
       }
@@ -173,6 +189,7 @@ export class CallSession {
     await this.setVoice(line.speaker);
     this.firstAudio();
     this.send({ type: "text", token: line.text, last: true });
+    this.queueSpeech(line.text);
     this.log("line", { speaker: line.speaker, text: line.text, scripted: true });
     this.game?.onSpoken(line);
   }
@@ -194,6 +211,7 @@ export class CallSession {
       if (clean) {
         this.firstAudio();
         this.send({ type: "text", token: clean, last: final });
+        this.queueSpeech(clean);
         out += clean;
         return true;
       }
@@ -231,7 +249,8 @@ export class CallSession {
       if (g !== this.gen || this.busy || this.ended || !this.game) return;
       const t = this.game.onSilence();
       if (t) { this.gen++; this.log("silence", {}); await this.play(t); }
-    }, SILENCE_MS + this.game!.lastSpeechMs());
+      // Count the silence from when the queued lines finish playing, not from when they were sent.
+    }, SILENCE_MS + Math.max(0, this.speechUntil - Date.now()));
   }
 
   private clearSilence() {
