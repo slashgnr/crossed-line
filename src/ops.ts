@@ -10,7 +10,8 @@ interface Step { pause?: number; say?: string }
 export async function ops(req: Request, env: Env, url: URL): Promise<Response> {
   if (!env.OPS_SECRET || req.headers.get("x-ops") !== env.OPS_SECRET) return new Response("not found", { status: 404 });
   if (!env.TWILIO_ACCOUNT_SID || !env.TWILIO_API_KEY_SID || !env.TWILIO_API_KEY_SECRET || !env.DEMO_NUMBER) {
-    return new Response("ops not configured", { status: 503 });
+    const missing = (["TWILIO_ACCOUNT_SID", "TWILIO_API_KEY_SID", "TWILIO_API_KEY_SECRET", "DEMO_NUMBER"] as const).filter((k) => !env[k]);
+    return new Response(`ops not configured: missing ${missing.join(", ")}`, { status: 503 });
   }
   const api = `https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_ACCOUNT_SID}`;
   const auth = "Basic " + btoa(`${env.TWILIO_API_KEY_SID}:${env.TWILIO_API_KEY_SECRET}`);
