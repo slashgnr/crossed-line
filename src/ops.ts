@@ -16,11 +16,12 @@ export async function ops(req: Request, env: Env, url: URL): Promise<Response> {
   const api = `https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_ACCOUNT_SID}`;
   const auth = "Basic " + btoa(`${env.TWILIO_API_KEY_SID}:${env.TWILIO_API_KEY_SECRET}`);
 
-  // POST /ops/reset: forget the test caller (the number calling itself).
+  // POST /ops/reset: forget the test callers (the demo number and the browser caller).
   if (url.pathname === "/ops/reset" && req.method === "POST") {
-    const key = await hashCaller(env.DEMO_NUMBER);
-    const mem = env.CALLER.get(env.CALLER.idFromName(key));
-    await mem.fetch("https://mem/", { method: "PUT", body: JSON.stringify(EMPTY) });
+    for (const who of [env.DEMO_NUMBER, `client:${BROWSER_CALLER}`]) {
+      const mem = env.CALLER.get(env.CALLER.idFromName(await hashCaller(who)));
+      await mem.fetch("https://mem/", { method: "PUT", body: JSON.stringify(EMPTY) });
+    }
     return Response.json({ ok: true });
   }
 
