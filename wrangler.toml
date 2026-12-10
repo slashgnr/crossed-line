@@ -23,6 +23,7 @@ tag = "v1"
 new_sqlite_classes = ["CallSession", "CallerMemory", "Budget"]
 
 [vars]
+DEMO_NUMBER = "+16292961510"
 MAX_CALL_SECONDS = "360"
 DAILY_MINUTES = "60"
 LLM_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"

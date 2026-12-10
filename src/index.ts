@@ -10,6 +10,7 @@ import { CallerMemory } from "./memory.ts";
 import { Budget } from "./budget.ts";
 import { VOICES } from "./voices.ts";
 import { streamChat } from "./llm.ts";
+import { ops } from "./ops.ts";
 
 export { CallSession, CallerMemory, Budget };
 
@@ -29,6 +30,8 @@ export interface Env {
   TWILIO_ACCOUNT_SID?: string;
   TWILIO_API_KEY_SID?: string;
   TWILIO_API_KEY_SECRET?: string;
+  OPS_SECRET?: string;   // operator test endpoints (/ops/*)
+  DEMO_NUMBER?: string;  // the game's own number, used as the scripted test caller
 }
 
 export default {
@@ -39,6 +42,7 @@ export default {
     if (url.pathname === "/voice-done" && req.method === "POST") return twiml("<Hangup/>");
     if (url.pathname === "/ws") return websocket(req, env, url);
     if (url.pathname === "/health") return new Response("ok");
+    if (url.pathname.startsWith("/ops/")) return ops(req, env, url);
     if (url.pathname === "/test-llm" && req.method === "POST" && req.headers.get("x-test") === env.WS_SECRET) return testLlm(req, env);
     return new Response("Crossed Line. Call the number to listen in.", { status: 200 });
   },

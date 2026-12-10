@@ -82,7 +82,10 @@ export class CallSession {
     this.startedAt = Date.now();
     this.callSid = String(m.callSid ?? "");
     this.callerKey = await hashCaller(String(m.from ?? "unknown"));
-    this.demo = !!this.env.DEMO_CALLER_HASH && this.callerKey === this.env.DEMO_CALLER_HASH;
+    // Demo callers: the operator's phone (by hash) and the scripted test caller.
+    const demoHashes = (this.env.DEMO_CALLER_HASH ?? "").split(",").filter(Boolean);
+    if (this.env.DEMO_NUMBER) demoHashes.push(await hashCaller(this.env.DEMO_NUMBER));
+    this.demo = demoHashes.includes(this.callerKey);
     if (this.demo) this.state.waitUntil(this.startRecording());
     const mem = this.env.CALLER.get(this.env.CALLER.idFromName(this.callerKey));
     const prior = (await (await mem.fetch("https://mem/")).json<CallerState>()) ?? EMPTY;
