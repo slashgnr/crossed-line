@@ -39,6 +39,18 @@ export async function ops(req: Request, env: Env, url: URL): Promise<Response> {
     return Response.json({ status: r.status, sid: j.sid, callStatus: j.status, message: j.message });
   }
 
+  // GET /ops/token: a 1-hour Voice access token for the browser test caller. Creates the
+  // TwiML App (browser calls -> /voice) on first use.
+  if (url.pathname === "/ops/token") {
+    const appSid = await ensureApp(api, auth, `https://${url.host}/voice`);
+    const now = Math.floor(Date.now() / 1000);
+    const token = await jwt(env.TWILIO_API_KEY_SECRET, {
+      jti: `${env.TWILIO_API_KEY_SID}-${now}`, iss: env.TWILIO_API_KEY_SID, sub: env.TWILIO_ACCOUNT_SID, iat: now, exp: now + 3600,
+      grants: { identity: BROWSER_CALLER, voice: { incoming: { allow: false }, outgoing: { application_sid: appSid } } },
+    });
+    return Response.json({ token, identity: BROWSER_CALLER, appSid });
+  }
+
   // GET /ops/recordings: the 20 most recent recordings.
   if (url.pathname === "/ops/recordings") {
     const r = await fetch(`${api}/Recordings.json?PageSize=20`, { headers: { authorization: auth } });
@@ -55,6 +67,28 @@ export async function ops(req: Request, env: Env, url: URL): Promise<Response> {
   }
 
   return new Response("not found", { status: 404 });
+}
+
+export const BROWSER_CALLER = "demo-caller";
+
+async function ensureApp(api: string, auth: string, voiceUrl: string): Promise<string> {
+  const name = "crossed-line-browser-caller";
+  const list = await (await fetch(`${api}/Applications.json?FriendlyName=${name}`, { headers: { authorization: auth } })).json<{ applications?: { sid: string; voice_url: string }[] }>();
+  const found = list.applications?.[0];
+  if (found && found.voice_url === voiceUrl) return found.sid;
+  const body = new URLSearchParams({ FriendlyName: name, VoiceUrl: voiceUrl, VoiceMethod: "POST" });
+  const target = found ? `${api}/Applications/${found.sid}.json` : `${api}/Applications.json`;
+  const r = await (await fetch(target, { method: "POST", headers: { authorization: auth, "content-type": "application/x-www-form-urlencoded" }, body })).json<{ sid: string }>();
+  return r.sid;
+}
+
+async function jwt(secret: string, payload: Record<string, unknown>): Promise<string> {
+  const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+  const head = b64({ alg: "HS256", typ: "JWT", cty: "twilio-fpa;v=1" });
+  const data = `${head}.${b64(payload)}`;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data)));
+  return `${data}.${btoa(String.fromCharCode(...sig)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_")}`;
 }
 
 function esc(s: string): string {
