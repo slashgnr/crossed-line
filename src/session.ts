@@ -21,6 +21,10 @@ export class CallSession {
   private gen = 0; // bumps on interrupt so stale streams stop
   private silenceTimer?: ReturnType<typeof setTimeout>;
   private ended = false;
+  private demo = false; // the operator's own demo number: full event log + call recording
+  private callSid = "";
+  private promptAt = 0; // when the caller's last utterance arrived, for latency
+  private last = "";    // last logged game snapshot, to log only changes
 
   constructor(private state: DurableObjectState, private env: Env) {}
 
@@ -61,20 +65,51 @@ export class CallSession {
     }
   }
 
-  private async onSetup(m: { from?: string }) {
+  // One JSON line per event. Every call logs latency only; the operator's demo number
+  // also logs what was said and how the game state moved, for the video captions.
+  private log(ev: string, data: Record<string, unknown> = {}, demoOnly = true) {
+    if (demoOnly && !this.demo) return;
+    console.log(JSON.stringify({ ev, t: this.startedAt ? Date.now() - this.startedAt : 0, ...data }));
+  }
+
+  private trace() {
+    if (!this.demo || !this.game) return;
+    const s = JSON.stringify(this.game.snapshot());
+    if (s !== this.last) { this.log("state", JSON.parse(s)); this.last = s; }
+  }
+
+  private async onSetup(m: { from?: string; callSid?: string }) {
     this.startedAt = Date.now();
+    this.callSid = String(m.callSid ?? "");
     this.callerKey = await hashCaller(String(m.from ?? "unknown"));
+    this.demo = !!this.env.DEMO_CALLER_HASH && this.callerKey === this.env.DEMO_CALLER_HASH;
+    if (this.demo) this.state.waitUntil(this.startRecording());
     const mem = this.env.CALLER.get(this.env.CALLER.idFromName(this.callerKey));
     const prior = (await (await mem.fetch("https://mem/")).json<CallerState>()) ?? EMPTY;
     this.game = new Game(prior);
     await this.state.storage.setAlarm(Date.now() + Number(this.env.MAX_CALL_SECONDS) * 1000);
+    this.log("setup", { call: this.game.snapshot().call });
+    this.trace();
     await this.play(this.game.opening());
+  }
+
+  // Dual-channel recording on Twilio's side, demo number only. Needs a Twilio API key
+  // set as Worker secrets; without them it does nothing.
+  private async startRecording() {
+    const e = this.env;
+    if (!e.TWILIO_ACCOUNT_SID || !e.TWILIO_API_KEY_SID || !e.TWILIO_API_KEY_SECRET || !this.callSid) return;
+    const url = `https://api.twilio.com/2010-04-01/Accounts/${e.TWILIO_ACCOUNT_SID}/Calls/${this.callSid}/Recordings.json`;
+    const auth = "Basic " + btoa(`${e.TWILIO_API_KEY_SID}:${e.TWILIO_API_KEY_SECRET}`);
+    const r = await fetch(url, { method: "POST", headers: { authorization: auth, "content-type": "application/x-www-form-urlencoded" }, body: "RecordingChannels=dual&RecordingTrack=both" });
+    this.log("recording", { status: r.status });
   }
 
   private async onPrompt(text: string) {
     if (!this.game || this.ended) return;
     this.clearSilence();
     this.gen++;
+    this.promptAt = Date.now();
+    this.log("caller", { text });
     const turn = this.game.onPrompt(text);
     if (!turn.end && this.game.cliffhangerDue()) {
       await this.play({ scripted: turn.scripted, generate: turn.generate });
@@ -86,7 +121,9 @@ export class CallSession {
 
   private onInterrupt(heard: string) {
     this.gen++; // stop whatever is streaming
+    this.log("interrupted", { heard });
     this.game?.onInterrupt(heard);
+    this.trace();
   }
 
   private async play(turn: Turn) {
@@ -107,6 +144,7 @@ export class CallSession {
         }
         if (said) this.game!.onGenerated(turn.generate.speaker, said);
       }
+      this.trace();
       if (turn.end && g === this.gen) {
         this.send({ type: "end", handoffData: JSON.stringify({ reason: "ending" }) });
         await this.finish("ending");
@@ -128,7 +166,9 @@ export class CallSession {
   private async speak(line: Line, g: number) {
     if (g !== this.gen) return;
     await this.setVoice(line.speaker);
+    this.firstAudio();
     this.send({ type: "text", token: line.text, last: true });
+    this.log("line", { speaker: line.speaker, text: line.text, scripted: true });
     this.game?.onSpoken(line);
   }
 
@@ -147,6 +187,7 @@ export class CallSession {
       const clean = this.game!.filter(speaker, buf);
       buf = "";
       if (clean) {
+        this.firstAudio();
         this.send({ type: "text", token: clean, last: final });
         out += clean;
         return true;
@@ -168,7 +209,15 @@ export class CallSession {
     if (g !== this.gen) return out;
     if (!blocked) flush(true);
     if (!out) throw new Error("empty");
+    this.log("line", { speaker, text: out, scripted: false });
     return out;
+  }
+
+  // Time from the caller's utterance arriving to our first text going back to Twilio.
+  private firstAudio() {
+    if (!this.promptAt) return;
+    this.log("latency", { ms: Date.now() - this.promptAt }, false);
+    this.promptAt = 0;
   }
 
   private armSilence(g: number) {
@@ -176,7 +225,7 @@ export class CallSession {
     this.silenceTimer = setTimeout(async () => {
       if (g !== this.gen || this.busy || this.ended || !this.game) return;
       const t = this.game.onSilence();
-      if (t) { this.gen++; await this.play(t); }
+      if (t) { this.gen++; this.log("silence", {}); await this.play(t); }
     }, SILENCE_MS + this.game!.lastSpeechMs());
   }
 
@@ -189,6 +238,7 @@ export class CallSession {
     if (this.ended) return;
     this.ended = true;
     this.clearSilence();
+    this.log("end", { reason });
     await this.state.storage.deleteAlarm();
     const seconds = this.startedAt ? (Date.now() - this.startedAt) / 1000 : 0;
     const budget = this.env.BUDGET.get(this.env.BUDGET.idFromName("global"));

@@ -251,6 +251,11 @@ export class Game {
     this.nextSpeaker = speaker === "gus" ? "wren" : "gus";
   }
 
+  // Read-only view of the game state, for the event log (diffed after each turn).
+  snapshot(): { call: number; phase: string; clues: string[]; flags: string[]; trust: number; ending: string | null } {
+    return { call: this.callNo, phase: this.phase, clues: [...this.clues].sort(), flags: [...this.flags].sort(), trust: this.trust, ending: this.ending };
+  }
+
   private batchWords = 0;
   beginBatch() { this.batchWords = 0; }
   lastSpeechMs(): number {

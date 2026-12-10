@@ -23,6 +23,12 @@ export interface Env {
   DAILY_MINUTES: string;
   LLM_MODEL: string;
   LLM_FALLBACK_MODEL: string;
+  // Optional, operator demo only: the hashed demo caller number and a Twilio API key
+  // used to record that one caller's calls. Unset in public use: nothing is recorded.
+  DEMO_CALLER_HASH?: string;
+  TWILIO_ACCOUNT_SID?: string;
+  TWILIO_API_KEY_SID?: string;
+  TWILIO_API_KEY_SECRET?: string;
 }
 
 export default {
